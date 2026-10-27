@@ -1,0 +1,330 @@
+
+.adventure-page {
+  max-width: 1200px;
+  color: #edf5ed;
+}
+
+.adventure-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 18px;
+  margin-bottom: 25px;
+}
+
+.adventure-eyebrow {
+  margin: 0 0 8px;
+  color: #9cf56d;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .18em;
+}
+
+.adventure-heading h2 {
+  margin: 0;
+  font-size: clamp(27px, 4vw, 39px);
+  letter-spacing: -.045em;
+}
+
+.adventure-heading h2 span { color: #a5ff83; }
+
+.adventure-heading > div > p:last-child {
+  color: #a6b5a8;
+  line-height: 1.6;
+}
+
+.adventure-heading-badge {
+  padding: 11px 15px;
+  border: 1px solid #40573b;
+  border-radius: 999px;
+  background: #162318;
+  color: #c3ffad;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .05em;
+}
+
+.adventure-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.adventure-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+  padding: 17px;
+  border: 1px solid #2c3b2e;
+  border-radius: 14px;
+  background: linear-gradient(145deg, #141e15, #0e140f);
+}
+
+.adventure-stat span { color: #9bac9d; font-size: 10px; font-weight: 800; letter-spacing: .1em; }
+.adventure-stat strong { overflow-wrap: anywhere; color: #d8ffd0; font-size: clamp(18px, 2vw, 26px); }
+
+.adventure-game-card {
+  overflow: hidden;
+  border: 1px solid #344738;
+  border-radius: 18px;
+  background: #101711;
+  box-shadow: 0 18px 55px #0005;
+}
+
+.adventure-game-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 15px 18px;
+  border-bottom: 1px solid #29392b;
+  background: #111a12;
+}
+
+.adventure-game-toolbar > div:first-child {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #d9e9d8;
+  font-size: 13px;
+  font-weight: 750;
+}
+
+.adventure-live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #9cf56d;
+  box-shadow: 0 0 12px #9cf56d99;
+}
+
+.adventure-toolbar-actions { display: flex; flex-wrap: wrap; gap: 7px; }
+
+.adventure-small-button {
+  padding: 8px 10px;
+  border: 1px solid #394b3b;
+  border-radius: 8px;
+  background: #1a251b;
+  color: #dce8dc;
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.adventure-small-button:hover { border-color: #9cf56d; color: #c5ffb4; }
+
+.adventure-viewport {
+  position: relative;
+  height: clamp(300px, 48vw, 440px);
+  overflow: hidden;
+  isolation: isolate;
+  background: var(--level-sky, #8bd8f5);
+  touch-action: pan-y;
+}
+
+.adventure-sky { position: absolute; inset: 0; overflow: hidden; }
+.adventure-sun { position: absolute; top: 25px; right: 11%; font-size: 44px; filter: drop-shadow(0 4px 12px #ffe67b88); }
+.adventure-cloud { position: absolute; font-size: 48px; opacity: .86; animation: adventure-cloud-drift 18s ease-in-out infinite alternate; }
+.cloud-one { top: 48px; left: 18%; }
+.cloud-two { top: 100px; left: 62%; animation-delay: -8s; }
+.adventure-hills {
+  position: absolute;
+  right: -5%;
+  bottom: 45px;
+  left: -5%;
+  height: 45%;
+  border-radius: 50% 50% 0 0;
+  background: #5dbd79;
+  box-shadow: -220px 35px 0 25px #79cd82, 240px 30px 0 30px #4fb16c;
+  opacity: .85;
+}
+
+.adventure-world {
+  position: absolute;
+  inset: 0 auto 0 0;
+  height: 100%;
+  transition: transform .045s linear;
+  will-change: transform;
+}
+
+.adventure-platform {
+  position: absolute;
+  border: 2px solid #95613b;
+  border-radius: 8px 8px 0 0;
+  background: linear-gradient(#8ce36f 0 22%, #b97b48 23% 100%);
+  box-shadow: inset 0 5px #b9ff8c, 0 4px 0 #75482f;
+}
+
+.adventure-coin {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 2px solid #fff0a1;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #fff4a3, #ffb92e);
+  color: #d47700;
+  font-size: 14px;
+  line-height: 1;
+  box-shadow: 0 0 16px #ffdc6588;
+  animation: adventure-coin-float .75s ease-in-out infinite alternate;
+}
+
+.adventure-hazard {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 26px;
+  color: #fff3ec;
+  font-size: 35px;
+  text-shadow: 0 3px #a92c47;
+  filter: drop-shadow(0 3px 2px #762d28);
+}
+
+.adventure-finish {
+  position: absolute;
+  top: 295px;
+  font-size: 48px;
+  filter: drop-shadow(0 3px 2px #0003);
+}
+
+.adventure-player {
+  position: absolute;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 40px;
+  border: 3px solid #fff1db;
+  border-radius: 13px 13px 10px 10px;
+  background: linear-gradient(145deg, #ffdc80, #ff9f53);
+  box-shadow: 0 5px 0 #a94e39, 0 7px 8px #0003;
+  color: #713c30;
+  font-size: 11px;
+  font-weight: 900;
+  transition: filter .1s;
+}
+
+.adventure-player::before {
+  position: absolute;
+  top: -7px;
+  width: 20px;
+  height: 11px;
+  border-radius: 10px 10px 3px 3px;
+  background: #8b4fdb;
+  content: '';
+}
+
+.adventure-player-face { position: relative; z-index: 1; margin-top: 4px; }
+.adventure-player.jumping { filter: brightness(1.12); }
+
+.adventure-overlay {
+  position: absolute;
+  z-index: 10;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: #101a18a8;
+  backdrop-filter: blur(5px);
+}
+
+.adventure-overlay-panel {
+  width: min(100%, 360px);
+  padding: 28px;
+  border: 1px solid #d0ffc1;
+  border-radius: 20px;
+  background: linear-gradient(145deg, #243c2a, #121e16);
+  box-shadow: 0 20px 70px #0005;
+  text-align: center;
+}
+
+.adventure-overlay-emoji { font-size: 42px; }
+.adventure-overlay-panel h3 { margin: 12px 0 8px; font-size: 24px; }
+.adventure-overlay-panel p { color: #c2d3c3; line-height: 1.6; }
+
+.adventure-primary-button {
+  width: 100%;
+  padding: 12px 15px;
+  border: 0;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #b5ff91, #79e65a);
+  color: #10200e;
+  font-weight: 850;
+  cursor: pointer;
+}
+
+.adventure-controls {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: 16px 18px;
+  border-top: 1px solid #29392b;
+  background: #0c120d;
+}
+
+.adventure-key-hints { display: flex; flex-wrap: wrap; gap: 12px 18px; color: #9caa9e; font-size: 11px; }
+.adventure-key-hints span { display: inline-flex; align-items: center; gap: 5px; }
+.adventure-key-hints kbd { padding: 4px 6px; border: 1px solid #3a4c3b; border-radius: 5px; background: #1a251b; color: #e3eee2; font: inherit; }
+
+.adventure-touch-controls { display: none; gap: 8px; }
+.adventure-touch-controls button {
+  min-width: 45px;
+  min-height: 43px;
+  padding: 8px 12px;
+  border: 1px solid #405840;
+  border-radius: 10px;
+  background: #1b2a1d;
+  color: #dfffce;
+  font-weight: 850;
+  touch-action: none;
+  user-select: none;
+}
+.adventure-touch-controls button:active { background: #345735; transform: translateY(1px); }
+.adventure-howto { margin-top: 25px; }
+.adventure-howto h3 { margin: 0 0 15px; font-size: 20px; }
+.adventure-howto-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.adventure-howto-grid > div { padding: 18px; border: 1px solid #2b3b2e; border-radius: 13px; background: #101711; }
+.adventure-howto-grid span { display: block; margin-bottom: 12px; font-size: 25px; }
+.adventure-howto-grid strong { display: block; font-size: 13px; }
+.adventure-howto-grid p { margin-bottom: 0; color: #9eafa0; font-size: 12px; line-height: 1.6; }
+
+@keyframes adventure-coin-float {
+  from { transform: translateY(0) rotate(-10deg); }
+  to { transform: translateY(-5px) rotate(10deg); }
+}
+@keyframes adventure-cloud-drift {
+  from { transform: translateX(-12px); }
+  to { transform: translateX(18px); }
+}
+
+@media (max-width: 900px) {
+  .adventure-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .adventure-howto-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 700px) {
+  .adventure-heading { align-items: flex-start; }
+  .adventure-heading-badge { font-size: 10px; }
+  .adventure-game-toolbar { align-items: flex-start; }
+  .adventure-toolbar-actions { width: 100%; }
+  .adventure-small-button { flex: 1; }
+  .adventure-viewport { height: 330px; }
+  .adventure-touch-controls { display: flex; width: 100%; justify-content: flex-end; }
+  .adventure-key-hints { gap: 9px; }
+  .adventure-howto-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 420px) {
+  .adventure-stat { padding: 13px; }
+  .adventure-howto-grid { grid-template-columns: 1fr; }
+  .adventure-controls { padding: 13px; }
+}
