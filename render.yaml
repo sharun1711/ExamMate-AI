@@ -1,0 +1,58 @@
+databases:
+  - name: exammate-db
+    databaseName: exammate
+    user: exammate_user
+    plan: free
+
+services:
+  - type: web
+    name: exammate-backend
+    runtime: docker
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: prod
+      - key: EXAMMATE_JWT_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: exammate-db
+          property: connectionString
+      - key: FLYWAY_ENABLED
+        value: "true"
+      - key: FLYWAY_BASELINE_ON_MIGRATE
+        value: "false"
+      - key: JPA_DDL_AUTO
+        value: validate
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: OAUTH2_FRONTEND_REDIRECT_URI
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.8-flash
+      - key: GROQ_MODEL
+        value: openai/gpt-oss-120b
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false
+
+  - type: web
+    name: exammate-frontend
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: VITE_API_BASE_URL
+        sync: false

@@ -3,7 +3,12 @@ package com.exammate.backend.entity;
 import jakarta.persistence.*;
 
 @Entity
-@Table(name = "questions")
+@Table(
+        name = "questions",
+        indexes = {
+                @Index(name = "idx_questions_paper_id", columnList = "question_paper_id")
+        }
+)
 public class Question {
 
     @Id
@@ -20,7 +25,7 @@ public class Question {
 
     private String part;
 
-    @ManyToOne
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "question_paper_id")
     private QuestionPaper questionPaper;
 

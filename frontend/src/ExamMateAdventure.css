@@ -119,11 +119,34 @@
 
 .adventure-viewport {
   position: relative;
-  height: clamp(300px, 48vw, 440px);
+  height: clamp(320px, 50vw, 480px);
   overflow: hidden;
   isolation: isolate;
-  background: var(--level-sky, #8bd8f5);
-  touch-action: pan-y;
+  background: #0f1a29;
+  touch-action: none;
+}
+
+.adventure-canvas-host,
+.adventure-canvas-host canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.adventure-floating-bonus {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 8;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(94, 238, 255, 0.55);
+  background: rgba(12, 34, 48, 0.85);
+  color: #8df5ff;
+  font-size: 13px;
+  font-weight: 800;
+  pointer-events: none;
 }
 
 .adventure-sky { position: absolute; inset: 0; overflow: hidden; }

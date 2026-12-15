@@ -1,7 +1,14 @@
 import './Dashboard.css'
 
-function Dashboard({ savedPapers = [], answerHistory = [], setActivePage }) {
-  const userName = localStorage.getItem('userName') || 'Student'
+function Dashboard({
+  savedPapers = [],
+  answerHistory = [],
+  userProfile = null,
+  setActivePage,
+  onSelectPaper,
+  onSelectAnswer,
+}) {
+  const userName = userProfile?.name || localStorage.getItem('userName') || 'Student'
   const firstName = userName.trim().split(/\s+/)[0] || 'Student'
   const recentPapers = [...savedPapers].slice(-3).reverse()
   const recentAnswers = [...answerHistory].slice(0, 4)
@@ -73,9 +80,21 @@ function Dashboard({ savedPapers = [], answerHistory = [], setActivePage }) {
           ) : (
             <div className="dashboard-recent-list">
               {recentPapers.map((paper) => (
-                <button type="button" className="dashboard-recent-item" key={paper.id} onClick={() => setActivePage('papers')}>
+                <button
+                  type="button"
+                  className="dashboard-recent-item"
+                  key={paper.id}
+                  onClick={() => (onSelectPaper ? onSelectPaper(paper.id) : setActivePage('papers'))}
+                >
                   <span className="dashboard-file-icon" aria-hidden="true">PDF</span>
-                  <span className="dashboard-recent-item-copy"><strong>{paper.fileName || 'Untitled question paper'}</strong><small>Question paper · Saved</small></span>
+                  <span className="dashboard-recent-item-copy">
+                    <strong>{paper.fileName || 'Untitled question paper'}</strong>
+                    <small>
+                      {typeof paper.questionCount === 'number'
+                        ? `${paper.questionCount} questions · Saved`
+                        : 'Question paper · Saved'}
+                    </small>
+                  </span>
                   <span className="dashboard-item-chevron" aria-hidden="true">›</span>
                 </button>
               ))}
@@ -98,9 +117,17 @@ function Dashboard({ savedPapers = [], answerHistory = [], setActivePage }) {
           ) : (
             <div className="dashboard-recent-list">
               {recentAnswers.map((item) => (
-                <button type="button" className="dashboard-recent-item dashboard-answer-item" key={item.id} onClick={() => setActivePage('history')}>
+                <button
+                  type="button"
+                  className="dashboard-recent-item dashboard-answer-item"
+                  key={item.id}
+                  onClick={() => (onSelectAnswer ? onSelectAnswer(item.id) : setActivePage('history'))}
+                >
                   <span className="dashboard-answer-icon" aria-hidden="true">✦</span>
-                  <span className="dashboard-recent-item-copy"><strong>{item.question || 'Generated answer'}</strong><small>{item.marks ?? '—'} marks · {(item.provider || 'AI').toString()}</small></span>
+                  <span className="dashboard-recent-item-copy">
+                    <strong>{item.question || 'Generated answer'}</strong>
+                    <small>{item.marks ?? '—'} marks · {(item.provider || 'AI').toString()}</small>
+                  </span>
                   <span className="dashboard-item-chevron" aria-hidden="true">›</span>
                 </button>
               ))}

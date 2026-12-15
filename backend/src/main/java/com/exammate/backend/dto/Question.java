@@ -2,6 +2,7 @@ package com.exammate.backend.dto;
 
 public class Question {
 
+    private Long id;
     private String questionNumber;
     private String question;
     private int marks;
@@ -15,11 +16,28 @@ public class Question {
             String question,
             int marks,
             String part) {
+        this(null, questionNumber, question, marks, part);
+    }
 
+    public Question(
+            Long id,
+            String questionNumber,
+            String question,
+            int marks,
+            String part) {
+        this.id = id;
         this.questionNumber = questionNumber;
         this.question = question;
         this.marks = marks;
         this.part = part;
+    }
+
+    public Long getId() {
+        return id;
+    }
+
+    public void setId(Long id) {
+        this.id = id;
     }
 
     public String getQuestionNumber() {

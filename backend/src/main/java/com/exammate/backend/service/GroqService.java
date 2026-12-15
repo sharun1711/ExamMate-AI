@@ -1,80 +1,50 @@
 package com.exammate.backend.service;
 
+import com.exammate.backend.dto.ProviderHealthStatus;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
-import org.springframework.web.client.RestClient;
-
-import java.util.Map;
 
 @Service
 public class GroqService implements AIProvider {
 
-    private static final String API_URL =
-            "https://api.groq.com/openai/v1/chat/completions";
+    private static final String BASE_URL = "https://api.groq.com/openai/v1";
 
-    private static final String MODEL =
-        "openai/gpt-oss-120b";
-
-    private final RestClient restClient;
+    private final OpenAICompatibleProviderSupport support;
 
     public GroqService(
-            @Value("${groq.api.key}") String apiKey) {
-
-        this.restClient = RestClient.builder()
-                .baseUrl(API_URL)
-                .defaultHeader(
-                        HttpHeaders.AUTHORIZATION,
-                        "Bearer " + apiKey
-                )
-                .defaultHeader(
-                        HttpHeaders.CONTENT_TYPE,
-                        MediaType.APPLICATION_JSON_VALUE
-                )
-                .build();
+            @Value("${groq.api.key:}") String apiKey,
+            @Value("${groq.model:openai/gpt-oss-120b}") String model) {
+        String defaultModel = (model == null || model.isBlank()) ? "openai/gpt-oss-120b" : model.trim();
+        this.support = new OpenAICompatibleProviderSupport("groq", "Groq", BASE_URL, apiKey, defaultModel);
     }
 
     @Override
-    public String generateAnswer(String prompt) {
-
-        Map<String, Object> requestBody = Map.of(
-                "model", MODEL,
-                "messages", new Object[]{
-                        Map.of(
-                                "role", "user",
-                                "content", prompt
-                        )
-                }
-        );
-
-        Map response = restClient.post()
-                .body(requestBody)
-                .retrieve()
-                .body(Map.class);
-
-        return extractAnswer(response);
+    public String getProviderName() {
+        return "groq";
     }
 
-    private String extractAnswer(Map response) {
+    @Override
+    public String getDisplayName() {
+        return "Groq";
+    }
 
-        var choices = (java.util.List<Map>) response.get("choices");
+    @Override
+    public String getDefaultModel() {
+        return support.getDefaultModel();
+    }
 
-        if (choices == null || choices.isEmpty()) {
-            throw new RuntimeException(
-                    "Groq returned an empty response."
-            );
-        }
+    @Override
+    public boolean isConfigured() {
+        return support.isConfigured();
+    }
 
-        Map firstChoice = choices.get(0);
-        Map message = (Map) firstChoice.get("message");
+    @Override
+    public String generateAnswer(String prompt, String modelId) {
+        return support.generateAnswer(prompt, modelId);
+    }
 
-        if (message == null || message.get("content") == null) {
-            throw new RuntimeException(
-                    "Groq response did not contain an answer."
-            );
-        }
-
-        return message.get("content").toString();
+    @Override
+    public ProviderHealthStatus checkHealth() {
+        return support.checkModelsEndpointHealth();
     }
 }

@@ -1,425 +1,359 @@
-
 import { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  createRunnerState,
+  requestJump,
+  requestMoveLeft,
+  requestMoveRight,
+  requestSlide,
+} from './game/runnerEngine'
+import { createRunnerScene } from './game/runnerScene'
 import './ExamMateAdventure.css'
 
-const LEVELS = [
-  { name: 'Green Meadows', length: 1800, color: '#a8e6a0', sky: '#8bd8f5' },
-  { name: 'Candy Canyon', length: 2200, color: '#ffcf91', sky: '#ffb5c2' },
-  { name: 'Moonlight Valley', length: 2600, color: '#b9b8ff', sky: '#343b76' },
-]
+const HIGH_SCORE_KEY = 'examMateAdventure3DHighScore'
 
-const GAME_WIDTH = 900
-const GAME_HEIGHT = 440
-const PLAYER_WIDTH = 32
-const PLAYER_HEIGHT = 40
-const GRAVITY = 0.55
-const JUMP_FORCE = -11.5
-const SPEED = 4
-
-function makeLevel(levelIndex) {
-  const level = LEVELS[levelIndex]
-  const platforms = [
-    { x: 0, y: 380, w: 420, h: 60 },
-    { x: 490, y: 380, w: 310, h: 60 },
-    { x: 870, y: 380, w: 400, h: 60 },
-    { x: 1340, y: 380, w: 460, h: 60 },
-    { x: 290, y: 305, w: 100, h: 18 },
-    { x: 550, y: 300, w: 110, h: 18 },
-    { x: 720, y: 250, w: 100, h: 18 },
-    { x: 960, y: 305, w: 110, h: 18 },
-    { x: 1160, y: 260, w: 110, h: 18 },
-    { x: 1430, y: 300, w: 110, h: 18 },
-  ]
-
-  const coins = []
-  for (let x = 140; x < level.length - 100; x += 120) {
-    const platform = platforms.find(
-      (item) => x >= item.x && x <= item.x + item.w,
-    )
-    coins.push({
-      x,
-      y: platform ? platform.y - 42 : 320 - ((x / 120) % 2) * 35,
-      collected: false,
-    })
+function loadHighScore() {
+  try {
+    return Number(localStorage.getItem(HIGH_SCORE_KEY)) || 0
+  } catch {
+    return 0
   }
-
-  const hazards = [
-    { x: 430, y: 354, w: 38, h: 26 },
-    { x: 820, y: 354, w: 38, h: 26 },
-    { x: 1290, y: 354, w: 38, h: 26 },
-  ]
-
-  return {
-    ...level,
-    platforms,
-    coins,
-    hazards,
-    length: Math.max(level.length, 1800),
-  }
-}
-
-function createInitialGame(levelIndex = 0) {
-  return {
-    player: { x: 50, y: 320, vx: 0, vy: 0, grounded: false },
-    camera: 0,
-    levelIndex,
-    score: 0,
-    lives: 3,
-    status: 'playing',
-    world: makeLevel(levelIndex),
-  }
-}
-
-function overlaps(a, b) {
-  return (
-    a.x < b.x + b.w &&
-    a.x + a.w > b.x &&
-    a.y < b.y + b.h &&
-    a.y + a.h > b.y
-  )
 }
 
 export default function ExamMateAdventure() {
-  const [game, setGame] = useState(() => createInitialGame())
-  const [highScore, setHighScore] = useState(() => {
-    try {
-      return Number(localStorage.getItem('examMateAdventureHighScore')) || 0
-    } catch {
-      return 0
-    }
+  const mountRef = useRef(null)
+  const sceneRef = useRef(null)
+  const stateRef = useRef(createRunnerState())
+  const touchStartRef = useRef(null)
+
+  const [hud, setHud] = useState({
+    score: 0,
+    distance: 0,
+    coins: 0,
+    scrolls: 0,
+    multiplier: 1,
+    speed: 16,
+    status: 'ready',
   })
-  const [muted, setMuted] = useState(true)
-  const keys = useRef(new Set())
-  const frame = useRef(null)
-  const previousTime = useRef(0)
-  const gameRef = useRef(game)
+  const [highScore, setHighScore] = useState(loadHighScore)
+  const [showControlGuide, setShowControlGuide] = useState(true)
+  const [scrollNotice, setScrollNotice] = useState('')
+  const [webglError, setWebglError] = useState('')
 
-  useEffect(() => {
-    gameRef.current = game
-  }, [game])
+  const syncHudFromState = useCallback((state) => {
+    setHud({
+      score: state.score,
+      distance: Math.floor(state.distance),
+      coins: state.coins,
+      scrolls: state.scrolls,
+      multiplier: state.multiplier,
+      speed: Math.round(state.speed),
+      status: state.status,
+    })
 
-  const resetGame = useCallback((levelIndex = 0) => {
-    const next = createInitialGame(levelIndex)
-    gameRef.current = next
-    setGame(next)
-    keys.current.clear()
+    if (state.score > loadHighScore()) {
+      setHighScore(state.score)
+      try {
+        localStorage.setItem(HIGH_SCORE_KEY, String(state.score))
+      } catch {
+        // Storage unavailable
+      }
+    }
   }, [])
+
+  const startOrRestartGame = useCallback(() => {
+    const fresh = createRunnerState()
+    fresh.status = 'playing'
+    stateRef.current = fresh
+    setScrollNotice('')
+    syncHudFromState(fresh)
+    sceneRef.current?.setState(fresh)
+    sceneRef.current?.startLoop()
+  }, [syncHudFromState])
 
   const togglePause = useCallback(() => {
-    const current = gameRef.current
+    const current = stateRef.current
     if (current.status === 'playing') {
-      const next = { ...current, status: 'paused' }
-      gameRef.current = next
-      setGame(next)
+      current.status = 'paused'
+      sceneRef.current?.stopLoop()
+      syncHudFromState(current)
     } else if (current.status === 'paused') {
-      const next = { ...current, status: 'playing' }
-      gameRef.current = next
-      setGame(next)
+      current.status = 'playing'
+      syncHudFromState(current)
+      sceneRef.current?.startLoop()
     }
-  }, [])
+  }, [syncHudFromState])
 
   useEffect(() => {
-    const keyDown = (event) => {
+    const container = mountRef.current
+    if (!container) return
+
+    let lastHudSync = 0
+    const controller = createRunnerScene(container, {
+      onUnsupported: (msg) => setWebglError(msg),
+      onTick: (state) => {
+        const now = performance.now()
+        if (now - lastHudSync > 75 || state.status !== 'playing') {
+          lastHudSync = now
+          syncHudFromState(state)
+        }
+      },
+      onScrollPickup: () => {
+        setScrollNotice('2× Study Bonus Active! (+50)')
+        setTimeout(() => setScrollNotice(''), 2200)
+      },
+      onGameOver: (state) => {
+        syncHudFromState(state)
+      },
+      onAutoPause: () => {
+        if (stateRef.current.status === 'playing') {
+          stateRef.current.status = 'paused'
+          sceneRef.current?.stopLoop()
+          syncHudFromState(stateRef.current)
+        }
+      },
+    })
+
+    if (controller) {
+      sceneRef.current = controller
+      controller.setState(stateRef.current)
+    }
+
+    return () => {
+      controller?.dispose()
+      sceneRef.current = null
+    }
+  }, [syncHudFromState])
+
+  useEffect(() => {
+    const onKeyDown = (event) => {
+      const tag = event.target?.tagName
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
+
       const key = event.key.toLowerCase()
-      if (['arrowleft', 'arrowright', 'arrowup', ' ', 'a', 'd', 'w'].includes(key)) {
+      const state = stateRef.current
+
+      if (['arrowleft', 'arrowright', 'arrowup', 'arrowdown', ' '].includes(key)) {
         event.preventDefault()
-        keys.current.add(key)
       }
-      if (key === 'escape' || key === 'p') {
+
+      if (key === 'arrowleft' || key === 'a') {
+        requestMoveLeft(state)
+      } else if (key === 'arrowright' || key === 'd') {
+        requestMoveRight(state)
+      } else if (key === ' ' || key === 'arrowup' || key === 'w') {
+        if (state.status === 'ready') {
+          startOrRestartGame()
+        } else {
+          requestJump(state)
+        }
+      } else if (key === 'arrowdown' || key === 's') {
+        requestSlide(state)
+      } else if (key === 'p' || key === 'escape') {
         togglePause()
+      } else if (key === 'r') {
+        startOrRestartGame()
       }
-      if (key === 'r') {
-        resetGame()
-      }
     }
 
-    const keyUp = (event) => keys.current.delete(event.key.toLowerCase())
-    window.addEventListener('keydown', keyDown)
-    window.addEventListener('keyup', keyUp)
-    return () => {
-      window.removeEventListener('keydown', keyDown)
-      window.removeEventListener('keyup', keyUp)
-    }
-  }, [resetGame, togglePause])
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [startOrRestartGame, togglePause])
 
-  useEffect(() => {
-    let animationId
-    let lastUiUpdate = 0
-
-    const tick = (time) => {
-      const current = gameRef.current
-      const elapsed = previousTime.current ? Math.min((time - previousTime.current) / 16.67, 2) : 1
-      previousTime.current = time
-
-      if (current.status === 'playing') {
-        const next = {
-          ...current,
-          player: { ...current.player },
-          world: {
-            ...current.world,
-            coins: current.world.coins.map((coin) => ({ ...coin })),
-          },
-        }
-
-        const p = next.player
-        const pressed = keys.current
-        const left = pressed.has('arrowleft') || pressed.has('a')
-        const right = pressed.has('arrowright') || pressed.has('d')
-        const jump = pressed.has('arrowup') || pressed.has(' ') || pressed.has('w')
-
-        p.vx = left === right ? 0 : left ? -SPEED : SPEED
-        p.x += p.vx * elapsed
-        p.x = Math.max(0, Math.min(p.x, next.world.length - PLAYER_WIDTH))
-
-        if (jump && p.grounded) {
-          p.vy = JUMP_FORCE
-          p.grounded = false
-        }
-
-        p.vy += GRAVITY * elapsed
-        const previousBottom = p.y + PLAYER_HEIGHT
-        p.y += p.vy * elapsed
-        p.grounded = false
-
-        for (const platform of next.world.platforms) {
-          const horizontal = p.x + PLAYER_WIDTH > platform.x && p.x < platform.x + platform.w
-          if (
-            horizontal &&
-            p.vy >= 0 &&
-            previousBottom <= platform.y &&
-            p.y + PLAYER_HEIGHT >= platform.y
-          ) {
-            p.y = platform.y - PLAYER_HEIGHT
-            p.vy = 0
-            p.grounded = true
-          }
-        }
-
-        const playerBox = { x: p.x + 4, y: p.y + 4, w: PLAYER_WIDTH - 8, h: PLAYER_HEIGHT - 4 }
-
-        for (const coin of next.world.coins) {
-          if (!coin.collected && overlaps(playerBox, { x: coin.x, y: coin.y, w: 20, h: 20 })) {
-            coin.collected = true
-            next.score += 10
-          }
-        }
-
-        const hitHazard = next.world.hazards.some((hazard) =>
-          overlaps(playerBox, hazard),
-        )
-
-        if (hitHazard || p.y > GAME_HEIGHT + 150) {
-          next.lives -= 1
-          if (next.lives <= 0) {
-            next.status = 'gameover'
-          } else {
-            p.x = Math.max(20, Math.floor(p.x / 400) * 400)
-            p.y = 300
-            p.vy = 0
-          }
-        }
-
-        next.camera = Math.max(
-          0,
-          Math.min(p.x - GAME_WIDTH * 0.36, next.world.length - GAME_WIDTH),
-        )
-
-        if (p.x >= next.world.length - 80) {
-          if (next.levelIndex === LEVELS.length - 1) {
-            next.status = 'won'
-          } else {
-            const newLevel = createInitialGame(next.levelIndex + 1)
-            newLevel.score = next.score
-            newLevel.lives = next.lives
-            gameRef.current = newLevel
-            if (time - lastUiUpdate > 40) {
-              setGame(newLevel)
-              lastUiUpdate = time
-            }
-            animationId = requestAnimationFrame(tick)
-            return
-          }
-        }
-
-        if (next.score > highScore) {
-          setHighScore(next.score)
-          try {
-            localStorage.setItem('examMateAdventureHighScore', String(next.score))
-          } catch {
-            // Browser storage may be unavailable.
-          }
-        }
-
-        gameRef.current = next
-        if (time - lastUiUpdate > 40 || next.status !== current.status) {
-          setGame(next)
-          lastUiUpdate = time
-        }
-      }
-
-      animationId = requestAnimationFrame(tick)
-    }
-
-    animationId = requestAnimationFrame(tick)
-    frame.current = animationId
-
-    return () => {
-      cancelAnimationFrame(animationId)
-      previousTime.current = 0
-    }
-  }, [highScore])
-
-  const activeLevel = game.world
-  const jumpTouch = () => {
-    const p = gameRef.current.player
-    if (p.grounded && gameRef.current.status === 'playing') {
-      p.vy = JUMP_FORCE
-      p.grounded = false
-    }
-    keys.current.add('arrowup')
-    setTimeout(() => keys.current.delete('arrowup'), 120)
+  const handleTouchStart = (event) => {
+    const touch = event.touches?.[0]
+    if (!touch) return
+    touchStartRef.current = { x: touch.clientX, y: touch.clientY }
   }
 
-  const directionTouch = (direction) => keys.current.add(direction)
-  const directionRelease = (direction) => keys.current.delete(direction)
+  const handleTouchEnd = (event) => {
+    const start = touchStartRef.current
+    const touch = event.changedTouches?.[0]
+    touchStartRef.current = null
+    if (!start || !touch) return
+
+    const dx = touch.clientX - start.x
+    const dy = touch.clientY - start.y
+    const absX = Math.abs(dx)
+    const absY = Math.abs(dy)
+    const threshold = 24
+
+    if (absX < threshold && absY < threshold) return
+
+    const state = stateRef.current
+    if (state.status === 'ready') {
+      startOrRestartGame()
+    }
+
+    if (absX > absY) {
+      if (dx < 0) requestMoveLeft(state)
+      else requestMoveRight(state)
+    } else {
+      if (dy < 0) requestJump(state)
+      else requestSlide(state)
+    }
+  }
 
   return (
     <div className="container adventure-page">
       <section className="adventure-heading">
         <div>
-          <p className="adventure-eyebrow">EXAMMATE ARCADE</p>
-          <h2>ExamMate Adventure <span>✦</span></h2>
-          <p>Run, leap, collect coins, and discover three colourful worlds.</p>
+          <p className="adventure-eyebrow">EXAMMATE 3D RUNNER</p>
+          <h2>Academy Scholar Run <span>✦</span></h2>
+          <p>
+            Dash through the ancient Academy of Wisdom, dodge barriers, slide under arches, and collect golden coins &amp; wisdom scrolls.
+          </p>
         </div>
-        <div className="adventure-heading-badge">🎮 PLAY & EXPLORE</div>
+        <div className="adventure-heading-badge">🎮 3D ENDLESS RUNNER</div>
       </section>
 
       <section className="adventure-stats">
-        <div className="adventure-stat"><span>⭐ SCORE</span><strong>{game.score}</strong></div>
-        <div className="adventure-stat"><span>🏆 BEST</span><strong>{highScore}</strong></div>
-        <div className="adventure-stat"><span>❤️ LIVES</span><strong>{'❤️'.repeat(Math.max(0, game.lives))}</strong></div>
-        <div className="adventure-stat"><span>🌍 WORLD</span><strong>{game.levelIndex + 1} / {LEVELS.length}</strong></div>
+        <div className="adventure-stat">
+          <span>⭐ SCORE {hud.multiplier > 1 ? `(${hud.multiplier}×)` : ''}</span>
+          <strong>{hud.score}</strong>
+        </div>
+        <div className="adventure-stat">
+          <span>🏆 HIGH SCORE</span>
+          <strong>{highScore}</strong>
+        </div>
+        <div className="adventure-stat">
+          <span>📏 DISTANCE</span>
+          <strong>{hud.distance} m</strong>
+        </div>
+        <div className="adventure-stat">
+          <span>🪙 COINS / SCROLLS</span>
+          <strong>{hud.coins} / {hud.scrolls}</strong>
+        </div>
       </section>
 
       <section className="adventure-game-card">
         <div className="adventure-game-toolbar">
-          <div><span className="adventure-live-dot" /> {activeLevel.name}</div>
+          <div>
+            <span className="adventure-live-dot" /> Academy Causeway · {hud.speed} m/s
+          </div>
           <div className="adventure-toolbar-actions">
-            <button onClick={togglePause} className="adventure-small-button">
-              {game.status === 'paused' ? '▶ Resume' : 'Ⅱ Pause'}
+            {hud.status === 'playing' || hud.status === 'paused' ? (
+              <button type="button" onClick={togglePause} className="adventure-small-button">
+                {hud.status === 'paused' ? '▶ Resume' : 'Ⅱ Pause'}
+              </button>
+            ) : null}
+            <button type="button" onClick={startOrRestartGame} className="adventure-small-button">
+              ↻ {hud.status === 'ready' ? 'Start Run' : 'Restart'}
             </button>
-            <button onClick={() => resetGame()} className="adventure-small-button">↻ Restart</button>
-            <button onClick={() => setMuted((value) => !value)} className="adventure-small-button" aria-label="Toggle sound setting">
-              {muted ? '🔇 Sound off' : '🔊 Sound on'}
+            <button
+              type="button"
+              onClick={() => setShowControlGuide((prev) => !prev)}
+              className="adventure-small-button"
+            >
+              {showControlGuide ? 'Hide Controls' : 'Show Controls'}
             </button>
           </div>
         </div>
 
-        <div className="adventure-viewport" style={{ '--level-sky': activeLevel.sky }}>
-          <div className="adventure-sky">
-            <div className="adventure-sun">☀️</div>
-            <div className="adventure-cloud cloud-one">☁️</div>
-            <div className="adventure-cloud cloud-two">☁️</div>
-            <div className="adventure-hills" />
-          </div>
+        <div
+          className="adventure-viewport adventure-3d-viewport"
+          onTouchStart={handleTouchStart}
+          onTouchEnd={handleTouchEnd}
+        >
+          <div ref={mountRef} className="adventure-canvas-host" />
 
-          <div
-            className="adventure-world"
-            style={{ width: activeLevel.length, transform: `translateX(-${game.camera}px)` }}
-          >
-            {activeLevel.platforms.map((platform, index) => (
-              <div
-                key={`platform-${index}`}
-                className="adventure-platform"
-                style={{ left: platform.x, top: platform.y, width: platform.w, height: platform.h }}
-              />
-            ))}
+          {scrollNotice && <div className="adventure-floating-bonus">{scrollNotice}</div>}
 
-            {activeLevel.coins.filter((coin) => !coin.collected).map((coin) => (
-              <div key={`coin-${coin.x}`} className="adventure-coin" style={{ left: coin.x, top: coin.y }}>
-                ✦
+          {webglError && (
+            <div className="adventure-overlay">
+              <div className="adventure-overlay-panel">
+                <span className="adventure-overlay-emoji">⚠️</span>
+                <h3>3D Graphics Unavailable</h3>
+                <p>{webglError}</p>
               </div>
-            ))}
-
-            {activeLevel.hazards.map((hazard, index) => (
-              <div key={`hazard-${index}`} className="adventure-hazard" style={{ left: hazard.x, top: hazard.y }}>
-                ▲
-              </div>
-            ))}
-
-            <div className="adventure-finish" style={{ left: activeLevel.length - 70 }}>
-              🏁
             </div>
+          )}
 
-            <div
-              className={`adventure-player ${game.player.vy < 0 ? 'jumping' : ''}`}
-              style={{ left: game.player.x, top: game.player.y }}
-            >
-              <span className="adventure-player-face">●ᴗ●</span>
-            </div>
-          </div>
-
-          {game.status !== 'playing' && (
+          {!webglError && hud.status !== 'playing' && (
             <div className="adventure-overlay">
               <div className="adventure-overlay-panel">
                 <span className="adventure-overlay-emoji">
-                  {game.status === 'paused' ? '⏸️' : game.status === 'won' ? '🏆' : '💫'}
+                  {hud.status === 'ready' ? '🏃' : hud.status === 'paused' ? '⏸️' : '🏁'}
                 </span>
                 <h3>
-                  {game.status === 'paused' ? 'Adventure paused' : game.status === 'won' ? 'You did it!' : 'One more try!'}
+                  {hud.status === 'ready'
+                    ? 'Ready to Run?'
+                    : hud.status === 'paused'
+                      ? 'Run Paused'
+                      : 'Great Run!'}
                 </h3>
                 <p>
-                  {game.status === 'paused'
-                    ? 'Take a breather, adventurer.'
-                    : game.status === 'won'
-                      ? `All worlds complete! Final score: ${game.score}`
-                      : `Your score: ${game.score}. Keep practising!`}
+                  {hud.status === 'ready'
+                    ? 'Switch between 3 lanes, jump over barriers, slide under stone arches, and collect wisdom scrolls.'
+                    : hud.status === 'paused'
+                      ? `Current score: ${hud.score} (${hud.distance} m).`
+                      : `Final Score: ${hud.score} · Distance: ${hud.distance} m · Coins: ${hud.coins}`}
                 </p>
-                {game.status === 'paused' ? (
-                  <button className="adventure-primary-button" onClick={togglePause}>Resume adventure</button>
+                {hud.status === 'paused' ? (
+                  <button type="button" className="adventure-primary-button" onClick={togglePause}>
+                    Resume Run
+                  </button>
                 ) : (
-                  <button className="adventure-primary-button" onClick={() => resetGame()}>Play again</button>
+                  <button type="button" className="adventure-primary-button" onClick={startOrRestartGame}>
+                    {hud.status === 'ready' ? 'Start 3D Run' : 'Run Again'}
+                  </button>
                 )}
               </div>
             </div>
           )}
         </div>
 
-        <div className="adventure-controls">
-          <div className="adventure-key-hints">
-            <span><kbd>←</kbd> <kbd>→</kbd> Move</span>
-            <span><kbd>Space</kbd> / <kbd>↑</kbd> Jump</span>
-            <span><kbd>P</kbd> Pause</span>
-            <span><kbd>R</kbd> Restart</span>
-          </div>
+        {showControlGuide && (
+          <div className="adventure-controls">
+            <div className="adventure-key-hints">
+              <span><kbd>←</kbd> <kbd>→</kbd> / <kbd>A</kbd> <kbd>D</kbd> Switch Lane</span>
+              <span><kbd>Space</kbd> / <kbd>↑</kbd> Jump</span>
+              <span><kbd>↓</kbd> / <kbd>S</kbd> Slide</span>
+              <span><kbd>P</kbd> Pause</span>
+              <span><kbd>R</kbd> Restart</span>
+              <span>📱 Swipe on screen</span>
+            </div>
 
-          <div className="adventure-touch-controls">
-            <button
-              aria-label="Move left"
-              onPointerDown={() => directionTouch('arrowleft')}
-              onPointerUp={() => directionRelease('arrowleft')}
-              onPointerLeave={() => directionRelease('arrowleft')}
-              onPointerCancel={() => directionRelease('arrowleft')}
-            >◀</button>
-            <button
-              aria-label="Move right"
-              onPointerDown={() => directionTouch('arrowright')}
-              onPointerUp={() => directionRelease('arrowright')}
-              onPointerLeave={() => directionRelease('arrowright')}
-              onPointerCancel={() => directionRelease('arrowright')}
-            >▶</button>
-            <button aria-label="Jump" onPointerDown={jumpTouch}>⬆ JUMP</button>
+            <div className="adventure-touch-controls">
+              <button
+                type="button"
+                aria-label="Move left"
+                onClick={() => requestMoveLeft(stateRef.current)}
+              >
+                ◀
+              </button>
+              <button
+                type="button"
+                aria-label="Jump"
+                onClick={() => requestJump(stateRef.current)}
+              >
+                ⬆ JUMP
+              </button>
+              <button
+                type="button"
+                aria-label="Slide"
+                onClick={() => requestSlide(stateRef.current)}
+              >
+                ⬇ SLIDE
+              </button>
+              <button
+                type="button"
+                aria-label="Move right"
+                onClick={() => requestMoveRight(stateRef.current)}
+              >
+                ▶
+              </button>
+            </div>
           </div>
-        </div>
+        )}
       </section>
 
       <section className="adventure-howto">
-        <h3>✨ How to play</h3>
+        <h3>✨ Academy Runner Guide</h3>
         <div className="adventure-howto-grid">
-          <div><span>🕹️</span><strong>Move & jump</strong><p>Use the arrow keys or WASD to explore.</p></div>
-          <div><span>💎</span><strong>Collect treasures</strong><p>Each star adds 10 points to your score.</p></div>
-          <div><span>⚠️</span><strong>Avoid hazards</strong><p>Watch your steps and keep your lives.</p></div>
-          <div><span>🏁</span><strong>Find the finish</strong><p>Reach the flag to unlock the next world.</p></div>
+          <div><span>🏃</span><strong>3-Lane Dodge</strong><p>Sidestep tall stone obelisks using Left/Right or swipe.</p></div>
+          <div><span>🦘</span><strong>Jump Barriers</strong><p>Press Space or swipe up to vault low crimson barricades.</p></div>
+          <div><span>⚡</span><strong>Slide Arches</strong><p>Press Down or swipe down to duck under overhead stone beams.</p></div>
+          <div><span>📜</span><strong>Wisdom Scrolls</strong><p>Collect glowing cyan scrolls for +50 pts and a 2× multiplier.</p></div>
         </div>
       </section>
     </div>
