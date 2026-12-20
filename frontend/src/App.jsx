@@ -10,6 +10,10 @@ import {
   getStoredToken,
   setUnauthorizedHandler,
 } from './services/api'
+import {
+  DEFAULT_AUTH_PROVIDERS,
+  loadAuthProvidersWithRetry,
+} from './services/authProviders'
 import './App.css'
 
 const MAX_PDF_SIZE_BYTES = 10 * 1024 * 1024 // 10 MB
@@ -141,7 +145,9 @@ function App() {
     createdAt: null,
   }))
   const [authMode, setAuthMode] = useState('login')
-  const [authProviders, setAuthProviders] = useState({ emailPassword: true, google: false })
+  const [authProviders, setAuthProviders] = useState(DEFAULT_AUTH_PROVIDERS)
+  const [authProvidersLoading, setAuthProvidersLoading] = useState(() => !getStoredToken())
+  const [authProvidersError, setAuthProvidersError] = useState('')
   const [oauthLoading, setOauthLoading] = useState(false)
   const [loginEmail, setLoginEmail] = useState('')
   const [loginPassword, setLoginPassword] = useState('')
@@ -285,6 +291,7 @@ function App() {
     setError('')
     setPaperError('')
     setStatusBanner('')
+    setOauthLoading(false)
   }, [])
 
   const handleLogout = useCallback(async (sessionExpiredMessage = '') => {
@@ -311,21 +318,34 @@ function App() {
   }, [handleLogout])
 
   useEffect(() => {
+    if (isAuthenticated) {
+      return undefined
+    }
     let active = true
 
-    api
-      .getAuthProviders()
-      .then((providers) => {
-        if (active && providers) {
-          setAuthProviders(providers)
+    const fetchProviders = async () => {
+      setAuthProvidersLoading(true)
+      setAuthProvidersError('')
+      try {
+        const providers = await loadAuthProvidersWithRetry(() => api.getAuthProviders())
+        if (!active) return
+        setAuthProviders(providers)
+      } catch {
+        if (!active) return
+        setAuthProvidersError('Unable to reach server to check Google Sign-In.')
+      } finally {
+        if (active) {
+          setAuthProvidersLoading(false)
         }
-      })
-      .catch(() => {})
+      }
+    }
+
+    fetchProviders()
 
     return () => {
       active = false
     }
-  }, [])
+  }, [isAuthenticated])
 
   useEffect(() => {
     let active = true
@@ -473,6 +493,61 @@ function App() {
   // -----------------------------
   // Auth Handlers
   // -----------------------------
+  const handleGoogleAuth = async (setFormError) => {
+    if (oauthLoading || authProvidersLoading) {
+      return
+    }
+    setFormError('')
+
+    let googleEnabled = authProviders.google
+    if (!googleEnabled) {
+      setAuthProvidersLoading(true)
+      setAuthProvidersError('')
+      try {
+        const providers = await loadAuthProvidersWithRetry(() => api.getAuthProviders(), {
+          retries: 1,
+          retryDelayMs: 500,
+        })
+        setAuthProviders(providers)
+        googleEnabled = providers.google
+      } catch {
+        setAuthProvidersError('Unable to reach server to check Google Sign-In.')
+        setFormError('Unable to reach server to start Google Sign-In. Please try again.')
+        return
+      } finally {
+        setAuthProvidersLoading(false)
+      }
+    }
+
+    if (!googleEnabled) {
+      setFormError(
+        'Google Sign-In is not configured on the backend yet (set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET).'
+      )
+      return
+    }
+
+    setOauthLoading(true)
+    window.location.href = api.getGoogleAuthUrl()
+  }
+
+  const getGoogleButtonLabel = (mode) => {
+    if (oauthLoading) {
+      return 'Completing Google Sign-In...'
+    }
+    if (authProvidersLoading) {
+      return 'Checking Google Sign-In...'
+    }
+    if (authProvidersError) {
+      return mode === 'register' ? 'Retry Google Sign-Up' : 'Retry Google Sign-In'
+    }
+    if (authProviders.google) {
+      return mode === 'register' ? 'Sign up with Google' : 'Continue with Google'
+    }
+    return mode === 'register'
+      ? 'Sign up with Google (Server Setup Required)'
+      : 'Continue with Google (Server Setup Required)'
+  }
+
   const handleLogin = async (event) => {
     event.preventDefault()
 
@@ -1951,27 +2026,13 @@ function App() {
                 <button
                   type="button"
                   className="google-auth-button"
-                  disabled={oauthLoading}
-                  onClick={() => {
-                    if (!authProviders.google) {
-                      setLoginError(
-                        'Google Sign-In is not configured on the backend yet (set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET).'
-                      )
-                      return
-                    }
-                    window.location.href = api.getGoogleAuthUrl()
-                  }}
+                  disabled={oauthLoading || authProvidersLoading}
+                  onClick={() => handleGoogleAuth(setLoginError)}
                 >
                   <svg viewBox="0 0 24 24" aria-hidden="true" className="google-icon">
                     <path fill="#EA4335" d="M12 10.2v3.9h5.5c-.2 1.3-1.5 3.8-5.5 3.8-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.1.8 3.9 1.5l2.7-2.6C16.9 3.2 14.7 2.2 12 2.2 6.6 2.2 2.2 6.6 2.2 12s4.4 9.8 9.8 9.8c5.7 0 9.4-4 9.4-9.6 0-.6-.1-1.1-.2-1.6H12Z" />
                   </svg>
-                  <span>
-                    {oauthLoading
-                      ? 'Completing Google Sign-In...'
-                      : authProviders.google
-                        ? 'Continue with Google'
-                        : 'Continue with Google (Server Setup Required)'}
-                  </span>
+                  <span>{getGoogleButtonLabel('login')}</span>
                 </button>
 
                 <p className="description auth-footer-text">
@@ -2063,25 +2124,13 @@ function App() {
                 <button
                   type="button"
                   className="google-auth-button"
-                  disabled={oauthLoading}
-                  onClick={() => {
-                    if (!authProviders.google) {
-                      setRegisterError(
-                        'Google Sign-In is not configured on the backend yet (set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET).'
-                      )
-                      return
-                    }
-                    window.location.href = api.getGoogleAuthUrl()
-                  }}
+                  disabled={oauthLoading || authProvidersLoading}
+                  onClick={() => handleGoogleAuth(setRegisterError)}
                 >
                   <svg viewBox="0 0 24 24" aria-hidden="true" className="google-icon">
                     <path fill="#EA4335" d="M12 10.2v3.9h5.5c-.2 1.3-1.5 3.8-5.5 3.8-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.1.8 3.9 1.5l2.7-2.6C16.9 3.2 14.7 2.2 12 2.2 6.6 2.2 2.2 6.6 2.2 12s4.4 9.8 9.8 9.8c5.7 0 9.4-4 9.4-9.6 0-.6-.1-1.1-.2-1.6H12Z" />
                   </svg>
-                  <span>
-                    {authProviders.google
-                      ? 'Sign up with Google'
-                      : 'Sign up with Google (Server Setup Required)'}
-                  </span>
+                  <span>{getGoogleButtonLabel('register')}</span>
                 </button>
 
                 <p className="description auth-footer-text">
